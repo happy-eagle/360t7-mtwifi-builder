@@ -86,7 +86,9 @@ def main():
     ap.add_argument("--message", default=None)
     ap.add_argument("--dir", default=os.getcwd(), help="要推送的目录，默认当前目录")
     ap.add_argument("--dispatch", default=None,
-                    help="推送后触发 workflow，值为 variant（plain/openclash）")
+                    help="推送后触发 build-360t7.yml，值为 variant（plain/openclash）")
+    ap.add_argument("--workflows", default=None,
+                    help="推送后触发的 workflow 文件名（逗号分隔，无 inputs），如 build-360t7-54.yml,build-nx30pro-54.yml,build-fur602-54.yml")
     ap.add_argument("--device", default="qihoo_360t7")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -191,6 +193,16 @@ def main():
             sys.exit(f"触发失败 HTTP {code}")
         print(f"已触发 {wf}  variant={args.dispatch}")
         print(f"https://github.com/{args.repo}/actions/workflows/{wf}")
+
+    # 7. 触发无 inputs 的 workflow（5.4 / 6.6 NX30 Pro）
+    if args.workflows:
+        for wf in [w.strip() for w in args.workflows.split(",") if w.strip()]:
+            code, _ = api("POST", f"/repos/{args.repo}/actions/workflows/{wf}/dispatches", token,
+                          {"ref": args.branch}, ok=(204,))
+            if code != 204:
+                sys.exit(f"触发 {wf} 失败 HTTP {code}")
+            print(f"已触发 {wf}")
+            print(f"https://github.com/{args.repo}/actions/workflows/{wf}")
 
 
 if __name__ == "__main__":

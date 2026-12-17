@@ -1,4 +1,4 @@
-name: build-nx30pro-66
+name: build-fur602-54
 
 on:
   workflow_dispatch:
@@ -7,15 +7,16 @@ permissions:
   contents: write
 
 env:
-  SRC_REPO: "https://github.com/padavanonly/immortalwrt-mt798x-24.10"
-  SRC_BRANCH: "openwrt-24.10-6.6"
-  # 固定源码与 feeds commit，避免未来重编漂移
-  SRC_COMMIT: "ec9ef10efc65da1e6d1de4e2c043c0e13d08eed8"
-  FEED_PACKAGES_COMMIT: "e6b6f0a1f46e72d2c4973dac3909dca63f347a94"
-  FEED_LUCI_COMMIT: "cc142cd196d425d9f14f9c18f072913730b642ce"
-  FEED_ROUTING_COMMIT: "6310a34d521da859ad577ab734afef85304c25d8"
-  FEED_TELEPHONY_COMMIT: "695f4f4a733dfaf10922d24bf9dbdfd509b8a6d4"
-  DEVICE: "h3c_magic-nx30-pro-nmbm"
+  SRC_REPO: "https://github.com/hanwckf/immortalwrt-mt798x"
+  SRC_BRANCH: "openwrt-21.02"
+  # 固定到 2026-12-13 的提交，避免未来重编漂移
+  # 07a9d29 包含 mt_wifi saenguine 漏洞修复与 chasey-dev 稳定性补丁
+  SRC_COMMIT: "07a9d298f2bba66b1e274bf4b8b1949d920ad8d1"
+  FEED_PACKAGES_COMMIT: "e09f3c7d1903cfe7f523e209ab3ec778013ba309"
+  FEED_LUCI_COMMIT: "5829eabba50ec0afa17d2ee486bc90dc15180c34"
+  FEED_ROUTING_COMMIT: "a9e43101bb726070cbf81b6225fc0625f4a4a5e5"
+  FEED_TELEPHONY_COMMIT: "920fbc5c0a2e4badf51bceff42e9a1e3eb693462"
+  DEVICE: "honor_fur-602"
 
 jobs:
   build:
@@ -42,7 +43,7 @@ jobs:
             python3-distutils rsync swig unzip zlib1g-dev file wget time \
             libelf-dev ecj fastjar java-propose-classpath
 
-      - name: Clone source (padavanonly 6.6, pinned commit)
+      - name: Clone source (hanwckf 5.4, pinned commit)
         run: |
           git clone -b "$SRC_BRANCH" --single-branch --filter=blob:none "$SRC_REPO" openwrt
           cd openwrt
@@ -53,26 +54,28 @@ jobs:
             { echo "::error::源码 commit 固定失败"; exit 1; }
           echo "--- 内核版本 ---"
           grep -E 'KERNEL_PATCHVER|KERNEL_TESTING_PATCHVER' target/linux/mediatek/Makefile
-          echo "--- NX30 Pro 设备定义 ---"
-          grep -nE '^(define Device/|TARGET_DEVICES \+=).*nx30' \
-            target/linux/mediatek/image/filogic.mk || \
-            { echo "::error::找不到 NX30 Pro 设备定义"; exit 1; }
-          echo "--- 确认 NMBM DTS ---"
-          DTS="target/linux/mediatek/dts/mt7981b-h3c-magic-nx30-pro-nmbm.dts"
-          grep -q 'mediatek,nmbm;' "$DTS" || \
-            { echo "::error::$DTS 没有 mediatek,nmbm"; exit 1; }
-          echo "NMBM 布局确认 OK"
+          echo "--- FUR602 设备定义 ---"
+          grep -nE '^(define Device/|TARGET_DEVICES \+=).*fur' \
+            target/linux/mediatek/image/mt7981.mk || \
+            { echo "::error::找不到 honor_fur-602 设备定义"; exit 1; }
+          echo "--- 确认 NMBM 与 ubi 布局 ---"
+          DTS="target/linux/mediatek/files-5.4/arch/arm64/boot/dts/mediatek/mt7981-honor-fur-602.dts"
+          grep -q 'generic,nmbm' "$DTS" || \
+            { echo "::error::$DTS 没有 generic,nmbm"; exit 1; }
+          grep -q 'reg = <0x580000 0x7200000>' "$DTS" || \
+            { echo "::error::$DTS 的 ubi 不是 0x580000 + 0x7200000"; exit 1; }
+          echo "ubi 分区: 0x580000 + 0x7200000 = 114 MiB，NMBM 布局确认 OK"
 
       - name: Update feeds (pinned commits)
         run: |
           cd openwrt
           # 先用 upstream 分支完成 clone/update，再显式 checkout 固定 SHA。
-          # 避免不同 git 版本对 URL^SHA 写法的解析差异，并确保 24.10 对象在本地。
+          # 避免不同 git 版本对 URL^SHA 写法的解析差异，并确保 21.02 对象在本地。
           cat > feeds.conf.default <<EOF
-          src-git-full packages https://github.com/immortalwrt/packages.git;openwrt-24.10
-          src-git-full luci https://github.com/immortalwrt/luci.git;openwrt-24.10
-          src-git-full routing https://github.com/openwrt/routing.git;openwrt-24.10
-          src-git-full telephony https://github.com/openwrt/telephony.git;openwrt-24.10
+          src-git-full packages https://github.com/immortalwrt/packages.git;openwrt-21.02
+          src-git-full luci https://github.com/immortalwrt/luci.git;openwrt-21.02
+          src-git-full routing https://github.com/openwrt/routing.git;openwrt-21.02
+          src-git-full telephony https://github.com/openwrt/telephony.git;openwrt-21.02
           EOF
           echo "===== feeds 配置 ====="
           cat feeds.conf.default
@@ -84,9 +87,9 @@ jobs:
               routing)   want="$FEED_ROUTING_COMMIT" ;;
               telephony) want="$FEED_TELEPHONY_COMMIT" ;;
             esac
-            # 确保 24.10 分支对象一定在本地，再切到固定 SHA
+            # 确保 21.02 分支对象一定在本地，再切到固定 SHA
             git -C "feeds/$feed" fetch origin \
-              "+refs/heads/openwrt-24.10:refs/remotes/origin/openwrt-24.10"
+              "+refs/heads/openwrt-21.02:refs/remotes/origin/openwrt-21.02"
             git -C "feeds/$feed" checkout --detach "$want"
             got="$(git -C "feeds/$feed" rev-parse HEAD)"
             echo "$feed @ $got"
@@ -98,21 +101,21 @@ jobs:
       - name: Prepare config
         run: |
           cd openwrt
-          bash "$GITHUB_WORKSPACE/scripts/prepare-config-66-nx30pro.sh"
+          bash "$GITHUB_WORKSPACE/scripts/prepare-config-54-fur602.sh" "$DEVICE"
           make defconfig
 
       - name: Verify config
         run: |
           cd openwrt
-          bash "$GITHUB_WORKSPACE/scripts/verify-config-66-nx30pro.sh"
+          bash "$GITHUB_WORKSPACE/scripts/verify-config-54-fur602.sh" "$DEVICE"
           echo "===== 关键开关 ====="
-          grep -E '^CONFIG_(PACKAGE_kmod-mt_wifi|PACKAGE_kmod-mediatek_hnat|MTK_CHIP_MT7981|MTK_MT7981_NEW_FW|MTK_WARP_V2|MTK_MT_WIFI_DRIVER_VERSION_)=' .config || true
+          grep -E '^CONFIG_(PACKAGE_kmod-mt_wifi|PACKAGE_kmod-mediatek_hnat|MTK_CHIP_MT7981|MTK_FIRST_IF_MT7981|MTK_WARP_V2|MTK_MT_WIFI_DRIVER_VERSION_)=' .config || true
           echo "===== UPnP ====="
-          grep -E '^CONFIG_PACKAGE_(miniupnpd-nftables|luci-app-upnp|luci-i18n-upnp-zh-cn)=' .config || true
+          grep -E '^CONFIG_PACKAGE_(miniupnpd|luci-app-upnp|luci-i18n-upnp-zh-cn)=' .config || true
           echo "===== 主题（argon 必须缺席） ====="
-          grep -E '^CONFIG_PACKAGE_luci-theme-(bootstrap|bootstrap-mod|argon)=' .config || true
+          grep -E '^CONFIG_PACKAGE_luci-theme-(bootstrap|argon)=' .config || true
           echo "===== 开源驱动必须缺席 ====="
-          grep -E '^CONFIG_PACKAGE_(kmod-mt7915e|kmod-mt7981-firmware|mt7981-wo-firmware)' .config || echo "开源驱动: 未启用（正确）"
+          grep -E '^CONFIG_PACKAGE_kmod-mt7915e' .config || echo "kmod-mt7915e: 未启用（正确）"
 
       - name: Download packages
         run: |
@@ -132,9 +135,9 @@ jobs:
           mkdir -p out
           cd openwrt
           echo "===== 产物目录 ====="
-          ls -lh bin/targets/mediatek/filogic/ || true
-          find bin/targets/mediatek/filogic -maxdepth 1 -type f \
-               \( -iname "*nx30*" -o -name "sha256sums" -o -name "*.manifest" \
+          ls -lh bin/targets/mediatek/mt7981/ || true
+          find bin/targets/mediatek/mt7981 -maxdepth 1 -type f \
+               \( -iname "*fur*" -o -name "sha256sums" -o -name "*.manifest" \
                   -o -name "config.buildinfo" -o -name "feeds.buildinfo" \
                   -o -name "profiles.json" -o -name "version.buildinfo" \) \
                -exec cp {} ../out/ \;
@@ -144,10 +147,7 @@ jobs:
           test -n "$(ls -A out)" || { echo "::error::没有产出任何固件"; exit 1; }
 
           echo "===== sha256sums 自校验 ====="
-          # sha256sums 还列出 5 个 bl2.bin（源码 ARTIFACTS，位于 staging 目录），
-          # 不在 bin/targets 里、也不随固件发布。用 --ignore-missing 跳过它们，
-          # 只校验真正收集到的镜像与 buildinfo。
-          (cd out && sha256sum -c sha256sums --ignore-missing) || \
+          (cd out && sha256sum -c sha256sums) || \
             { echo "::error::sha256sums 校验失败，Release 前终止"; exit 1; }
 
           FACTORY="$(ls out/*factory* 2>/dev/null | head -1 || true)"
@@ -159,22 +159,22 @@ jobs:
             { echo "::error::factory 不是 UBI 格式（期望 55424923 = 'UBI#'，实际 $MAGIC）"; exit 1; }
           SZ=$(stat -c %s "$FACTORY")
           echo "大小: $SZ 字节 ($((SZ/1024/1024)) MiB)"
-          [ "$SZ" -le 67108864 ] || \
-            { echo "::error::factory 超过 64M ubi 分区上限 (67108864 字节)"; exit 1; }
+          [ "$SZ" -le 119537664 ] || \
+            { echo "::error::factory 超过 114M ubi 分区上限 (119537664 字节)"; exit 1; }
           echo "factory 镜像格式与尺寸校验通过"
 
       - name: Upload build log on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log-nx30pro-66
+          name: build-log-fur602-54
           path: openwrt/build.log
           if-no-files-found: ignore
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: immortalwrt-24.10-mtwifi-nx30pro-66
+          name: immortalwrt-21.02-mtwifi-honor-fur602
           path: out/*
           if-no-files-found: error
 
@@ -183,10 +183,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="build-6.6-$(date +%Y%m%d)-${{ github.run_number }}-nx30pro"
+          TAG="build-5.4-$(date +%Y%m%d)-${{ github.run_number }}-fur602"
           gh release create "$TAG" out/* \
             --repo "${{ github.repository }}" \
-            --title "$TAG  H3C NX30 Pro (6.6 / mt_wifi / UPnP / NMBM)" \
+            --title "$TAG  HONOR FUR-602/603 (5.4 / mt_wifi / UPnP)" \
             --notes "源码: $SRC_REPO @ $SRC_BRANCH
           源码 commit: $SRC_COMMIT
           feeds commit:
@@ -194,11 +194,11 @@ jobs:
             luci=$FEED_LUCI_COMMIT
             routing=$FEED_ROUTING_COMMIT
             telephony=$FEED_TELEPHONY_COMMIT
-          设备: $DEVICE (MT7981B, 原厂 NMBM 布局)
-          内核: 6.6 (24.10)
-          无线: MTK 闭源 mt_wifi 7.6.6.1-mt7981 + WARP v2 + HNAT
-          插件: 仅追加 UPnP (miniupnpd-nftables, firewall4/nftables)
-          主题: 默认 bootstrap-mod（不含 argon）
+          设备: $DEVICE (MT7981B, 114M UBI / NMBM 布局)
+          内核: 5.4 (21.02)
+          无线: MTK 闭源 mt_wifi 7.6.7.3-mt7981 + WARP v2 + HNAT
+          插件: 仅追加 UPnP (miniupnpd, iptables/firewall3)
+          主题: 标准 bootstrap（不含 argon）
           构建: $(date -u +'%Y-%m-%d %H:%M UTC')
           校验: CI 已执行 sha256sum -c sha256sums
-          注意: 仅适用于原厂 NMBM 布局；OpenWrt U-Boot 布局请另选 h3c_magic-nx30-pro。"
+          注意: 仅适用于 HONOR FUR-602/603 NMBM 布局；刷机前确认分区表与 U-Boot。"
