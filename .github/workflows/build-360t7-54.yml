@@ -10,8 +10,8 @@ env:
   SRC_REPO: "https://github.com/hanwckf/immortalwrt-mt798x"
   SRC_BRANCH: "openwrt-21.02"
   # 固定到与 NX30 Pro 5.4 相同的提交，避免未来重编漂移
-  # 07a9d29 包含 mt_wifi saenguine 漏洞修复与 chasey-dev 稳定性补丁
-  SRC_COMMIT: "07a9d298f2bba66b1e274bf4b8b1949d920ad8d1"
+  # ec1e64b 包含 saenguine 漏洞修复（022 + 023 补漏）与 chasey-dev 稳定性补丁
+  SRC_COMMIT: "ec1e64bfe4f24198553f53689239d03f9d701ec0"
   FEED_PACKAGES_COMMIT: "e09f3c7d1903cfe7f523e209ab3ec778013ba309"
   FEED_LUCI_COMMIT: "5829eabba50ec0afa17d2ee486bc90dc15180c34"
   FEED_ROUTING_COMMIT: "a9e43101bb726070cbf81b6225fc0625f4a4a5e5"
